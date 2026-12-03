@@ -1,0 +1,83 @@
+[project]
+name = "pyinfra-gitlab-kit"
+version = "0.1.1"
+description = "GitLab automation with pyinfra — runners, CI variables, protected branches, deploy tokens"
+authors = [
+    { name = "Simon Maillard", email = "simon@ogesta.fr" }
+]
+dependencies = [
+    "pyinfra>=3.9",
+    # Imported directly for @override on the Python 3.10 floor.
+    "typing_extensions>=4.6",
+]
+readme = "README.md"
+requires-python = ">=3.10,<4.0"
+license = { text = "MIT" }
+
+keywords = ["pyinfra", "gitlab", "ci", "runner", "infrastructure"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: System Administrators",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+]
+
+[project.urls]
+Homepage = "https://github.com/maisim/pyinfra-gitlab-kit"
+Repository = "https://github.com/maisim/pyinfra-gitlab-kit"
+Issues = "https://github.com/maisim/pyinfra-gitlab-kit/issues"
+Changelog = "https://github.com/maisim/pyinfra-gitlab-kit/releases"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pyinfra_gitlab_kit"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/pyinfra_gitlab_kit", "README.md", "LICENSE", "pyproject.toml"]
+
+[tool.coverage.run]
+branch = true
+omit = ["*/tests/*"]
+
+[tool.coverage.report]
+show_missing = true
+
+[tool.coverage.html]
+directory = "htmlcov"
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N"]
+
+[tool.mypy]
+python_version = "3.10"
+ignore_missing_imports = true
+check_untyped_defs = true
+
+[dependency-groups]
+dev = [
+    "coverage>=7.16.2",
+    "detect-secrets>=1.4.0",
+    # 1.7.8 rather than 1.7.5: 1.7.5 pulls untokenize, whose sdist does not build on Python 3.14.
+    "docformatter==1.7.8",
+    "mypy>=2.3.1",
+    "prek>=0.5.4",
+    "pytest>=9.1.1",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.16.9",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
