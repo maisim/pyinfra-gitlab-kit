@@ -6,7 +6,7 @@ authors = [
     { name = "Simon Maillard", email = "simon@ogesta.fr" }
 ]
 dependencies = [
-    "pyinfra>=3.9",
+    "pyinfra>=3.11,<4",
     # Imported directly for @override on the Python 3.10 floor.
     "typing_extensions>=4.6",
 ]

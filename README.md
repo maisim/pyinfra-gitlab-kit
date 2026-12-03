@@ -21,6 +21,8 @@ pip install pyinfra-gitlab-kit
 uv add pyinfra-gitlab-kit
 ```
 
+Requires pyinfra 3.11+ (`pyinfra>=3.11,<4`).
+
 ## Package structure
 
 ```

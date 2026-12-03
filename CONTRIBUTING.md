@@ -32,6 +32,7 @@ UV_NO_SOURCES=1 uv run pytest -q
 ## Pull requests
 
 - Keep one focused change per pull request.
+- Target `main`; `<major>.x` branches are maintenance lines, not development branches.
 - Add or update tests for behavior changes.
 - Update `README.md` and `CHANGELOG.md` for user-facing changes.
 - Use the project's conventional commit style (`feat:`, `fix:`, `docs:`, `test:`, `chore:`).
