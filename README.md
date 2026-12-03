@@ -1,5 +1,10 @@
 # pyinfra-gitlab-kit
 
+> **⚠️ ALPHA RELEASE**: This project is currently in the **Alpha** stage. The API, operation arguments, and features are subject to change at any time without backward compatibility. Do not use in production environments.
+
+> **Packaging status**: this repository is the source of truth and is public. Install the latest
+> release from PyPI; while the project is alpha, pin the version you use.
+
 GitLab automation operations, facts, and deploys for [pyinfra](https://pyinfra.com/): install and
 register GitLab Runner, manage project and group resources through the GitLab API, and install the
 `glab` CLI.
