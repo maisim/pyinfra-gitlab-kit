@@ -131,9 +131,8 @@ _fn_ensure_project_variable(
 
 ## Contributing
 
-GitHub is the canonical repository: open issues and pull requests there. A private read-only mirror
-is kept in sync for internal deployments. See [CONTRIBUTING.md](CONTRIBUTING.md) for the development
-setup, tests, and commit conventions.
+Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for the development setup,
+tests, and commit conventions.
 
 ## License
 
