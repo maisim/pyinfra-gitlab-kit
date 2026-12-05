@@ -5,6 +5,7 @@ Unit tests for GitLab instance API operations (variables, branches, deploy token
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -841,3 +842,62 @@ def test_variable_values_never_reach_the_command_line(monkeypatch, ensure, scope
     assert body["value"] == value
     assert body["masked"] is False
     assert body["raw"] is True
+
+
+def test_the_runner_token_never_reaches_the_command_line(monkeypatch):
+    """
+    Storing the runner token goes through sops stdin, not --set arguments.
+    """
+    monkeypatch.setattr(
+        "pyinfra.config",
+        SimpleNamespace(ENV={"GITLAB_TOKEN": "glpat-test", "GITLAB_HOST": "gitlab.example.com"}),
+    )
+
+    def fake_check_output(cmd, **kwargs):
+        return json.dumps({"token": "runner-secret-token"})
+
+    monkeypatch.setattr(ops.subprocess, "check_output", fake_check_output)
+
+    sops_calls: list[dict] = []
+
+    def fake_run(cmd, **kwargs):
+        sops_calls.append({"cmd": cmd, "input": kwargs.get("input")})
+
+    monkeypatch.setattr(ops.subprocess, "run", fake_run)
+
+    ops._fn_create_runner_token(
+        secrets_file="/tmp/secrets.yaml",
+        token_key="gitlab_runner_token",
+        description="runner",
+        runner_type="project_type",
+        group_id=None,
+        project_id=1,
+        tags="",
+    )
+
+    (sops,) = sops_calls
+    assert "runner-secret-token" not in " ".join(sops["cmd"])
+    assert sops["cmd"] == [
+        "sops",
+        "set",
+        "--value-stdin",
+        "/tmp/secrets.yaml",
+        '["gitlab_runner_token"]',
+    ]
+    assert json.loads(sops["input"]) == "runner-secret-token"
+
+
+def test_the_runner_token_deletion_uses_the_set_subcommand(monkeypatch):
+    calls: list = []
+
+    def fake_run(cmd, **kwargs):
+        calls.append(cmd)
+
+    monkeypatch.setattr(ops.subprocess, "run", fake_run)
+
+    ops._fn_delete_runner_token(
+        secrets_file="/tmp/secrets.yaml",
+        token_key="gitlab_runner_token",
+    )
+
+    assert calls == [["sops", "set", "/tmp/secrets.yaml", '["gitlab_runner_token"]', "null"]]

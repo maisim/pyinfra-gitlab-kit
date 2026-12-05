@@ -398,13 +398,13 @@ def _fn_create_runner_token(
     data = json.loads(result)
     token = data["token"]
 
-    subprocess.check_call(
-        [
-            "sops",
-            "--set",
-            f'["{token_key}"] "{token}"',
-            secrets_file,
-        ]
+    # `--value-stdin` keeps the token out of the process arguments. It requires sops >= 3.11;
+    # the value itself is a JSON document (a quoted string for a token).
+    subprocess.run(
+        ["sops", "set", "--value-stdin", secrets_file, f'["{token_key}"]'],
+        input=json.dumps(token),
+        text=True,
+        check=True,
     )
     print(f"  Runner token stored in {secrets_file} under '{token_key}'")
 
@@ -416,13 +416,10 @@ def _fn_delete_runner_token(
     """
     Called at execute time to remove the runner token from SOPS.
     """
-    subprocess.check_call(
-        [
-            "sops",
-            "--set",
-            f'["{token_key}"] null',
-            secrets_file,
-        ]
+    subprocess.run(
+        ["sops", "set", secrets_file, f'["{token_key}"]', "null"],
+        text=True,
+        check=True,
     )
     print(f"  Runner token '{token_key}' removed from {secrets_file}")
 

@@ -60,6 +60,9 @@ All API operations target `GITLAB_HOST` and authenticate with `GITLAB_TOKEN`
 These wrap internal `_fn_ensure_*` helpers callable outside pyinfra's operation system (for example
 from other Python code). Refer to the docstrings for full signatures.
 
+`runner_token` requires `sops` 3.11 or newer: the token is written with `sops set --value-stdin`
+so it never appears in the process arguments.
+
 ### GitLab Runner (`operations.runner`)
 
 | Operation       | Description                                              |
