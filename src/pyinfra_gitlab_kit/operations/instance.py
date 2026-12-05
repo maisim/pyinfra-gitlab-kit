@@ -144,18 +144,20 @@ def _fn_ensure_variable(
         print(f"  GitLab {label} variable {key}: deleted")
         return
 
-    fields = {
+    # The value travels in the request body, not in `-f key=value` arguments: `glab`'s argv is
+    # readable from the process list, and a variable can hold a private key.
+    payload = {
         "key": key,
         "value": value,
-        "masked": "true" if masked else "false",
-        "protected": "true" if protected else "false",
+        "masked": masked,
+        "protected": protected,
         "variable_type": variable_type,
-        "raw": "true" if raw else "false",
+        "raw": raw,
         "environment_scope": environment_scope,
     }
 
     if current is None:
-        _run_glab_api("POST", list_path, fields=fields)
+        _run_glab_api("POST", list_path, json_data=payload)
         print(f"  GitLab {label} variable {key}: created")
         return
 
@@ -172,7 +174,7 @@ def _fn_ensure_variable(
     )
     if drift or masked:
         # When masked we cannot detect value drift → always PUT to be safe.
-        _run_glab_api("PUT", f"{list_path}/{key}", fields=fields)
+        _run_glab_api("PUT", f"{list_path}/{key}", json_data=payload)
         print(f"  GitLab {label} variable {key}: updated")
     else:
         print(f"  GitLab {label} variable {key}: already up to date")

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2
+
+- CI/CD variable values are sent in the request body (JSON via stdin) instead of `-f key=value`
+  arguments. The age private key, and any other variable value, no longer appears in the `glab`
+  process arguments, the process list, or an error message that echoes the command.
+
 ## 0.1.1
 
 First public release.
