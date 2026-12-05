@@ -21,7 +21,6 @@ def _run_glab_api(
     *,
     fields: dict[str, str] | None = None,
     list_fields: list[tuple[str, str]] | None = None,
-    raw_field: dict[str, str] | None = None,
     json_data: dict | None = None,
     expect_404: bool = False,
 ) -> dict | list | None:
@@ -37,11 +36,10 @@ def _run_glab_api(
       be unique; use ``list_fields`` when the same key must appear multiple
       times, or prefer ``json_data`` for complex payloads.
     + list_fields: ``-f key=value`` pairs where the same key may repeat.
-    + raw_field: ``-F key=@-`` pairs (passed through stdin). Used for
-      ``SOPS_AGE_KEY`` which contains a newline-terminated armored block.
     + json_data: when provided, the request body is sent as JSON via stdin
       (``--input -`` with ``Content-Type: application/json``).  Prefer this
-      over ``list_fields`` for array values (e.g. deploy token scopes).
+      over ``list_fields`` for array values (e.g. deploy token scopes), and
+      for any value that must stay out of the process arguments.
     + expect_404: when True, return ``None`` instead of raising on 404.
     """
     # Read GITLAB_TOKEN / GITLAB_HOST from pyinfra config.ENV when running
@@ -75,12 +73,6 @@ def _run_glab_api(
             cmd += ["-f", f"{key}={value}"]
         for key, value in list_fields or []:
             cmd += ["-f", f"{key}={value}"]
-        if raw_field:
-            # glab supports a single -F key=@- per call; chain via stdin.
-            # For simplicity we serialise multiple raw fields by joining (rare case).
-            for key, value in raw_field.items():
-                cmd += ["-F", f"{key}=@-"]
-                stdin_data = value  # only the last wins; callers should pass one entry
 
     try:
         result = subprocess.run(
@@ -144,18 +136,20 @@ def _fn_ensure_variable(
         print(f"  GitLab {label} variable {key}: deleted")
         return
 
-    fields = {
+    # The value travels in the request body, not in `-f key=value` arguments: `glab`'s argv is
+    # readable from the process list, and a variable can hold a private key.
+    payload = {
         "key": key,
         "value": value,
-        "masked": "true" if masked else "false",
-        "protected": "true" if protected else "false",
+        "masked": masked,
+        "protected": protected,
         "variable_type": variable_type,
-        "raw": "true" if raw else "false",
+        "raw": raw,
         "environment_scope": environment_scope,
     }
 
     if current is None:
-        _run_glab_api("POST", list_path, fields=fields)
+        _run_glab_api("POST", list_path, json_data=payload)
         print(f"  GitLab {label} variable {key}: created")
         return
 
@@ -172,7 +166,7 @@ def _fn_ensure_variable(
     )
     if drift or masked:
         # When masked we cannot detect value drift → always PUT to be safe.
-        _run_glab_api("PUT", f"{list_path}/{key}", fields=fields)
+        _run_glab_api("PUT", f"{list_path}/{key}", json_data=payload)
         print(f"  GitLab {label} variable {key}: updated")
     else:
         print(f"  GitLab {label} variable {key}: already up to date")
@@ -404,13 +398,13 @@ def _fn_create_runner_token(
     data = json.loads(result)
     token = data["token"]
 
-    subprocess.check_call(
-        [
-            "sops",
-            "--set",
-            f'["{token_key}"] "{token}"',
-            secrets_file,
-        ]
+    # `--value-stdin` keeps the token out of the process arguments. It requires sops >= 3.11;
+    # the value itself is a JSON document (a quoted string for a token).
+    subprocess.run(
+        ["sops", "set", "--value-stdin", secrets_file, f'["{token_key}"]'],
+        input=json.dumps(token),
+        text=True,
+        check=True,
     )
     print(f"  Runner token stored in {secrets_file} under '{token_key}'")
 
@@ -422,13 +416,10 @@ def _fn_delete_runner_token(
     """
     Called at execute time to remove the runner token from SOPS.
     """
-    subprocess.check_call(
-        [
-            "sops",
-            "--set",
-            f'["{token_key}"] null',
-            secrets_file,
-        ]
+    subprocess.run(
+        ["sops", "set", secrets_file, f'["{token_key}"]', "null"],
+        text=True,
+        check=True,
     )
     print(f"  Runner token '{token_key}' removed from {secrets_file}")
 

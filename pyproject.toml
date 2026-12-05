@@ -1,6 +1,6 @@
 [project]
 name = "pyinfra-gitlab-kit"
-version = "0.1.1"
+version = "0.1.2"
 description = "GitLab automation with pyinfra — runners, CI variables, protected branches, deploy tokens"
 authors = [
     { name = "Simon Maillard", email = "simon@ogesta.fr" }

@@ -5,6 +5,7 @@ Unit tests for GitLab instance API operations (variables, branches, deploy token
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -17,14 +18,13 @@ def fake_api(monkeypatch):
     calls: list[dict[str, Any]] = []
     responses: list[Any] = []
 
-    def fake(method, path, *, fields=None, list_fields=None, raw_field=None, json_data=None, expect_404=False):
+    def fake(method, path, *, fields=None, list_fields=None, json_data=None, expect_404=False):
         calls.append(
             {
                 "method": method,
                 "path": path,
                 "fields": fields or {},
                 "list_fields": list_fields or [],
-                "raw_field": raw_field or {},
                 "json_data": json_data,
                 "expect_404": expect_404,
             }
@@ -59,9 +59,9 @@ def test_group_variable_creates_when_absent(fake_api):
     assert [c["method"] for c in calls] == ["GET", "POST"]
     assert calls[0]["path"] == "groups/acme/variables/SOPS_AGE_KEY"
     assert calls[1]["path"] == "groups/acme/variables"
-    assert calls[1]["fields"]["key"] == "SOPS_AGE_KEY"
-    assert calls[1]["fields"]["value"] == "AGE-SECRET-KEY-XXX"
-    assert calls[1]["fields"]["masked"] == "true"
+    assert calls[1]["json_data"]["key"] == "SOPS_AGE_KEY"
+    assert calls[1]["json_data"]["value"] == "AGE-SECRET-KEY-XXX"
+    assert calls[1]["json_data"]["masked"] is True
 
 
 def test_group_variable_url_encodes_nested_group(fake_api):
@@ -229,9 +229,9 @@ def test_project_variable_creates_when_absent(fake_api):
     assert [c["method"] for c in calls] == ["GET", "POST"]
     assert calls[0]["path"] == "projects/acme%2Fodoo/variables/SOPS_AGE_KEY"
     assert calls[1]["path"] == "projects/acme%2Fodoo/variables"
-    assert calls[1]["fields"]["key"] == "SOPS_AGE_KEY"
-    assert calls[1]["fields"]["value"] == "AGE-SECRET-KEY-XXX"
-    assert calls[1]["fields"]["masked"] == "true"
+    assert calls[1]["json_data"]["key"] == "SOPS_AGE_KEY"
+    assert calls[1]["json_data"]["value"] == "AGE-SECRET-KEY-XXX"
+    assert calls[1]["json_data"]["masked"] is True
 
 
 def test_project_variable_url_encodes_nested_path(fake_api):
@@ -786,3 +786,118 @@ def test_protected_tag_noop_delete_when_absent(fake_api):
     )
 
     assert [c["method"] for c in calls] == ["GET"]
+
+
+# ─── argv / stdin boundary ──────────────────────────────────────────────────
+
+
+class _FakeCompleted:
+    def __init__(self, returncode: int, stdout: str = "", stderr: str = "") -> None:
+        self.returncode = returncode
+        self.stdout = stdout
+        self.stderr = stderr
+
+
+@pytest.mark.parametrize(
+    ("ensure", "scope_kwarg"),
+    [
+        (ops._fn_ensure_project_variable, "project"),
+        (ops._fn_ensure_group_variable, "group"),
+    ],
+)
+def test_variable_values_never_reach_the_command_line(monkeypatch, ensure, scope_kwarg):
+    """
+    The age key and any other variable value travel on stdin, never in glab's argv.
+    """
+    calls: list[dict] = []
+
+    def fake_run(cmd, *, input=None, **kwargs):
+        calls.append({"cmd": cmd, "input": input})
+        if cmd[cmd.index("--method") + 1] == "GET":
+            return _FakeCompleted(1, stderr="404 Not Found")
+        return _FakeCompleted(0, stdout="{}")
+
+    monkeypatch.setattr(ops.subprocess, "run", fake_run)
+    monkeypatch.setenv("GITLAB_TOKEN", "glpat-test")
+    monkeypatch.setenv("GITLAB_HOST", "gitlab.example.com")
+
+    value = "AGE-SECRET-KEY-1-THIS-IS-THE-PRIVATE-KEY"
+    ensure(
+        **{scope_kwarg: "acme/odoo"},
+        key="SOPS_AGE_KEY_FILE",
+        value=value,
+        masked=False,
+        protected=True,
+        variable_type="file",
+        raw=True,
+        environment_scope="*",
+        present=True,
+    )
+
+    assert len(calls) == 2, "expected a GET then a POST"
+    for call in calls:
+        assert all(value not in argument for argument in call["cmd"])
+    assert calls[1]["input"] is not None
+    body = json.loads(calls[1]["input"])
+    assert body["value"] == value
+    assert body["masked"] is False
+    assert body["raw"] is True
+
+
+def test_the_runner_token_never_reaches_the_command_line(monkeypatch):
+    """
+    Storing the runner token goes through sops stdin, not --set arguments.
+    """
+    monkeypatch.setattr(
+        "pyinfra.config",
+        SimpleNamespace(ENV={"GITLAB_TOKEN": "glpat-test", "GITLAB_HOST": "gitlab.example.com"}),
+    )
+
+    def fake_check_output(cmd, **kwargs):
+        return json.dumps({"token": "runner-secret-token"})
+
+    monkeypatch.setattr(ops.subprocess, "check_output", fake_check_output)
+
+    sops_calls: list[dict] = []
+
+    def fake_run(cmd, **kwargs):
+        sops_calls.append({"cmd": cmd, "input": kwargs.get("input")})
+
+    monkeypatch.setattr(ops.subprocess, "run", fake_run)
+
+    ops._fn_create_runner_token(
+        secrets_file="/tmp/secrets.yaml",
+        token_key="gitlab_runner_token",
+        description="runner",
+        runner_type="project_type",
+        group_id=None,
+        project_id=1,
+        tags="",
+    )
+
+    (sops,) = sops_calls
+    assert "runner-secret-token" not in " ".join(sops["cmd"])
+    assert sops["cmd"] == [
+        "sops",
+        "set",
+        "--value-stdin",
+        "/tmp/secrets.yaml",
+        '["gitlab_runner_token"]',
+    ]
+    assert json.loads(sops["input"]) == "runner-secret-token"
+
+
+def test_the_runner_token_deletion_uses_the_set_subcommand(monkeypatch):
+    calls: list = []
+
+    def fake_run(cmd, **kwargs):
+        calls.append(cmd)
+
+    monkeypatch.setattr(ops.subprocess, "run", fake_run)
+
+    ops._fn_delete_runner_token(
+        secrets_file="/tmp/secrets.yaml",
+        token_key="gitlab_runner_token",
+    )
+
+    assert calls == [["sops", "set", "/tmp/secrets.yaml", '["gitlab_runner_token"]', "null"]]
