@@ -17,14 +17,13 @@ def fake_api(monkeypatch):
     calls: list[dict[str, Any]] = []
     responses: list[Any] = []
 
-    def fake(method, path, *, fields=None, list_fields=None, raw_field=None, json_data=None, expect_404=False):
+    def fake(method, path, *, fields=None, list_fields=None, json_data=None, expect_404=False):
         calls.append(
             {
                 "method": method,
                 "path": path,
                 "fields": fields or {},
                 "list_fields": list_fields or [],
-                "raw_field": raw_field or {},
                 "json_data": json_data,
                 "expect_404": expect_404,
             }

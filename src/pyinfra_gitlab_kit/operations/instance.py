@@ -21,7 +21,6 @@ def _run_glab_api(
     *,
     fields: dict[str, str] | None = None,
     list_fields: list[tuple[str, str]] | None = None,
-    raw_field: dict[str, str] | None = None,
     json_data: dict | None = None,
     expect_404: bool = False,
 ) -> dict | list | None:
@@ -37,11 +36,10 @@ def _run_glab_api(
       be unique; use ``list_fields`` when the same key must appear multiple
       times, or prefer ``json_data`` for complex payloads.
     + list_fields: ``-f key=value`` pairs where the same key may repeat.
-    + raw_field: ``-F key=@-`` pairs (passed through stdin). Used for
-      ``SOPS_AGE_KEY`` which contains a newline-terminated armored block.
     + json_data: when provided, the request body is sent as JSON via stdin
       (``--input -`` with ``Content-Type: application/json``).  Prefer this
-      over ``list_fields`` for array values (e.g. deploy token scopes).
+      over ``list_fields`` for array values (e.g. deploy token scopes), and
+      for any value that must stay out of the process arguments.
     + expect_404: when True, return ``None`` instead of raising on 404.
     """
     # Read GITLAB_TOKEN / GITLAB_HOST from pyinfra config.ENV when running
@@ -75,12 +73,6 @@ def _run_glab_api(
             cmd += ["-f", f"{key}={value}"]
         for key, value in list_fields or []:
             cmd += ["-f", f"{key}={value}"]
-        if raw_field:
-            # glab supports a single -F key=@- per call; chain via stdin.
-            # For simplicity we serialise multiple raw fields by joining (rare case).
-            for key, value in raw_field.items():
-                cmd += ["-F", f"{key}=@-"]
-                stdin_data = value  # only the last wins; callers should pass one entry
 
     try:
         result = subprocess.run(
